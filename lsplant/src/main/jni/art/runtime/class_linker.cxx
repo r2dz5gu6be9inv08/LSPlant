@@ -266,9 +266,22 @@ public:
     static bool InitHooks(const HookHandler &handler) {
         int sdk_int = GetAndroidApiLevel();
 
+        // [vector-no-sie-hook] Do not hook ClassLinker::ShouldUseInterpreterEntrypoint.
+        //
+        // ART's ShouldUseInterpreterEntrypoint begins with ScopedAssertNoThreadSuspension.
+        // Once LSPlant has replaced that function, a thread suspension landing while the
+        // hook body executes trips the assertion and ART aborts (CHECK failure -> SIGABRT /
+        // SI_TKILL). Observed in QQ's :MSF process (ShouldUseInterpreterEntrypoint ->
+        // DoCall -> MterpInvoke*).
+        //
+        // Upstream LSPlant PR#49 already skips this hook on Android 13+ (T+); we extend
+        // that to every version. Define VECTOR_HOOK_SHOULD_USE_INTERPRETER_ENTRYPOINT=1 to
+        // restore the original (<=12) behaviour.
+        #if defined(VECTOR_HOOK_SHOULD_USE_INTERPRETER_ENTRYPOINT) && VECTOR_HOOK_SHOULD_USE_INTERPRETER_ENTRYPOINT
         if (sdk_int >= kSdkNougat && sdk_int < kSdkTiramisu) {
             handler(ShouldUseInterpreterEntrypoint_);
         }
+        #endif
 
         // ART may inline these methods, so their absence is not an initialization failure.
         handler(FixupStaticTrampolinesWithThread_, FixupStaticTrampolines_,
