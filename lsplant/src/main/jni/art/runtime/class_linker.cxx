@@ -284,8 +284,15 @@ public:
         #endif
 
         // ART may inline these methods, so their absence is not an initialization failure.
+        // [vector-no-sie-hook] On Android <=12, hooking FixupStaticTrampolines also
+        // crashes the MSF process (SIGSEGV) once the ShouldUseInterpreterEntrypoint hook
+        // above was dropped: ClassLinker::InitializeClass / IsQuickToInterpreterBridge
+        // end up in corrupted state. Disable these hooks by default as well; define
+        // VECTOR_HOOK_FIXUP_STATIC_TRAMPOLINES=1 to restore the upstream behaviour.
+#if defined(VECTOR_HOOK_FIXUP_STATIC_TRAMPOLINES) && VECTOR_HOOK_FIXUP_STATIC_TRAMPOLINES
         handler(FixupStaticTrampolinesWithThread_, FixupStaticTrampolines_,
                 FixupStaticTrampolinesRaw_);
+#endif
 
         auto register_native_hooked = sdk_int >= kSdkOreo && sdk_int < kSdkPie
                                           ? handler(RegisterNativeFastWithReturn_)
