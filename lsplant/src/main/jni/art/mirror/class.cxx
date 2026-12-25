@@ -104,6 +104,23 @@ public:
 
         int sdk_int = GetAndroidApiLevel();
 
+        // [vector-no-sie-hook] Do not hook mirror::Class::SetStatus / Class::SetStatus.
+        //
+        // v3123: after the FixupStaticTrampolines hooks were dropped (v3122), the
+        // backup list fed by this hook is never consumed any more (RestoreBackup is
+        // no longer invoked), so the hook is pure overhead plus a map that only grows.
+        //
+        // More importantly the remaining :MSF crash points at the class status:
+        // JavaVMExt::FindCodeForNativeMethod runs
+        //     CHECK(c->IsInitializing()) << c->GetStatus() << " " << m->PrettyMethod();
+        // and the process dies inside that CHECK's PrettyMethod call (__stack_chk_fail
+        // in ArtMethod::PrettyMethod) via artFindNativeMethod. The CHECK only trips
+        // when the class status is < kInitializing, i.e. a class status write went
+        // missing; SetStatus is the one place LSPlant intercepts class status
+        // transitions, so stop hooking it.
+        //
+        // Define VECTOR_HOOK_CLASS_SET_STATUS=1 to restore the upstream behaviour.
+#if defined(VECTOR_HOOK_CLASS_SET_STATUS) && VECTOR_HOOK_CLASS_SET_STATUS
         if (sdk_int < kSdkOreo) {
             if (!handler(SetStatus_, ClassSetStatus_)) {
                 return false;
@@ -113,6 +130,7 @@ public:
                 return false;
             }
         }
+#endif
 
         if (sdk_int >= kSdkR) {
             initialized_status = 15;
