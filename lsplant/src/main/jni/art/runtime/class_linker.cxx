@@ -294,6 +294,23 @@ public:
                 FixupStaticTrampolinesRaw_);
 #endif
 
+        // [vector-no-sie-hook] v3124: stop hooking the RegisterNative/UnregisterNative family.
+        //
+        // After v3121-v3123 the remaining :MSF crash happens while ART resolves an
+        // unregistered native method: JavaVMExt::FindCodeForNativeMethod -> (CHECK or
+        // dlsym-failure message) -> ArtMethod::PrettyMethod, which then dies in
+        // __stack_chk_fail. This RegisterNative/UnregisterNative hook cluster is the only
+        // LSPlant internal hook left on that native-resolution path: it swaps the method
+        // for its backup via MayGetBackup() before the real RegisterNative runs, which can
+        // leave the real ArtMethod's entry point unresolved (re-entering the generic JNI
+        // trampoline / FindCodeForNativeMethod). Turn the whole cluster off by default.
+        //
+        // Trade-off: native methods that LSPlant hooked (e.g. a CppProxy native via the
+        // QQ workbench module) may lose their hook if the app calls RegisterNatives again
+        // after the hook is installed.
+        //
+        // Define VECTOR_HOOK_REGISTER_NATIVE=1 to restore the upstream behaviour.
+#if defined(VECTOR_HOOK_REGISTER_NATIVE) && VECTOR_HOOK_REGISTER_NATIVE
         auto register_native_hooked = sdk_int >= kSdkOreo && sdk_int < kSdkPie
                                           ? handler(RegisterNativeFastWithReturn_)
                                           : handler(RegisterNativeClassLinker_, RegisterNative_,
@@ -303,6 +320,7 @@ public:
                      UnregisterNativeThread_)) {
             return false;
         }
+#endif
 
         if (sdk_int >= kSdkR) {
             if constexpr (!is_arch_v<Arch::kX86, Arch::kAmd64>) {
